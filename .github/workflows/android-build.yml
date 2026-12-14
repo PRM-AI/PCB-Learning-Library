@@ -3,85 +3,51 @@ name: PCB Learning Library Android Build
 
 on:
   push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
-    name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
-      # 1. 获取项目源码
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. 安装 Java 17
-      - name: Setup JDK 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. 配置 Gradle
-      - name: Setup Gradle
+      - name: Setup Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      # 4. 检查 Android 项目
-      - name: Check Android project
+      - name: Extract Android project
         run: |
-          echo "Checking Android project..."
-          if [ ! -f "gradlew" ]; then
-            echo "::error::Gradle wrapper not found in repository root."
-            exit 1
-          fi
-          if [ ! -f "settings.gradle" ] && [ ! -f "settings.gradle.kts" ]; then
-            echo "::error::Gradle settings file not found."
-            exit 1
-          fi
-          chmod +x gradlew
+          unzip -o PCB_Learning_Library_V0.1_Android_GitHub_AutoBuild.zip -d .
+          test -f settings.gradle
+          test -f app/build.gradle
+          test -f app/src/main/AndroidManifest.xml
 
-      # 5. 编译 Debug APK
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build APK
+        run: gradle --no-daemon assembleDebug --stacktrace
 
-      # 6. 检查 APK 文件
       - name: Verify APK
         run: |
-          find . -type f -path "*/build/outputs/apk/debug/*.apk"
-          APK=$(find . -type f -path "*/build/outputs/apk/debug/*.apk" | head -n 1)
-          if [ -z "$APK" ]; then
-            echo "::error::APK was not generated."
-            exit 1
-          fi
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+          ls -lh app/build/outputs/apk/debug/*.apk
+          test -n "$(find app/build/outputs/apk/debug -name '*.apk')"
 
-      # 7. 上传 APK 下载文件
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: PCB-Learning-Library-Android-APK
-          path: "**/build/outputs/apk/debug/*.apk"
-          if-no-files-found: error
+          path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
-
-      # 8. 输出编译信息
-      - name: Build Summary
-        if: success()
-        run: |
-          echo "## PCB Learning Library APK Build" >> "$GITHUB_STEP_SUMMARY"
-          echo "Build: SUCCESS" >> "$GITHUB_STEP_SUMMARY"
-          echo "APK: $APK_PATH" >> "$GITHUB_STEP_SUMMARY"
-          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          if-no-files-found: error
